@@ -79,12 +79,53 @@ async function main() {
   const uTime     = gl.getUniformLocation(shaderProgram, 'u_time');
   const uGeoCount = gl.getUniformLocation(shaderProgram, 'u_geoCount');
   const uRotation = gl.getUniformLocation(shaderProgram, 'u_rotation');
+  const uCenter   = gl.getUniformLocation(shaderProgram, 'u_center');
   gl.uniform1i(uGeoCount, 12);
   gl.uniform1f(uRotation, 0.0);
+
+  let center = [0.0, 0.0];
+
+  let isDragging      = false;
+  let dragStartUV     = [0.0, 0.0];
+  let dragStartCenter = [0.0, 0.0];
+
+  function pixelToDiskUV(clientX, clientY) {
+    const rect   = canvas.getBoundingClientRect();
+    const dpr    = window.devicePixelRatio || 1;
+    const px     = (clientX - rect.left) * dpr;
+    const py     = (clientY - rect.top)  * dpr;
+    const w      = canvas.width;
+    const h      = canvas.height;
+    const aspect = w / h;
+    const diskR  = Math.min(w, h) / w;
+    return [
+       ((px / w) * 2.0 - 1.0) * aspect / diskR,
+      -((py / h) * 2.0 - 1.0)          / diskR
+    ];
+  }
+
+  canvas.addEventListener('mousedown', (e) => {
+    isDragging      = true;
+    dragStartUV     = pixelToDiskUV(e.clientX, e.clientY);
+    dragStartCenter = [...center];
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    const cur = pixelToDiskUV(e.clientX, e.clientY);
+    let nx = dragStartCenter[0] - (cur[0] - dragStartUV[0]);
+    let ny = dragStartCenter[1] - (cur[1] - dragStartUV[1]);
+    const mag = Math.hypot(nx, ny);
+    if (mag > 0.99) { nx *= 0.99 / mag; ny *= 0.99 / mag; }
+    center = [nx, ny];
+  });
+
+  window.addEventListener('mouseup', () => { isDragging = false; });
 
   function render(t) {
     gl.uniform2f(uRes, canvas.width, canvas.height);
     gl.uniform1f(uTime, t / 1000);
+    gl.uniform2f(uCenter, center[0], center[1]);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     requestAnimationFrame(render);
   }
